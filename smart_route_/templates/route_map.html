@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Route Result</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <h1>🚦 Route Summary</h1>
+        <p><strong>Start:</strong> {{ start }}</p>
+        <p><strong>End:</strong> {{ end }}</p>
+        <p><strong>Shortest Distance:</strong> {{ distance }} km</p>
+        <p><strong>Path:</strong> {{ ' → '.join(path) }}</p>
+
+        <a href="/map" target="_blank" class="link">🗺 View Map</a><br>
+        <a href="/" class="link">⬅ Back to Home</a>
+    </div>
+</body>
+</html>

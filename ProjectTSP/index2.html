@@ -1,0 +1,722 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Smart Route & Scheduling Optimizer</title>
+
+  <!-- AOS CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/aos@2.3.1/dist/aos.css" />
+
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap');
+
+    :root {
+      --primary-color: #2a6fdb;
+      --dark-blue: #0d47a1;
+      --secondary-color: #f5f7fa;
+      --accent-color: #00c9a7;
+      --text-color: #333;
+      --light-text: #ffffff;
+      --border-radius: 12px;
+
+      --bg-color: var(--light-text);
+      --panel-bg: #ffffff;
+      --muted-text: #777;
+    }
+
+    body.dark-mode {
+      --bg-color: #07142b;
+      --panel-bg: #0b1220;
+      --muted-text: #b8c6d9;
+    }
+
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: 'Poppins', sans-serif;
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg-color);
+      color: var(--text-color);
+    }
+
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 0 2rem;
+    }
+
+    .navbar {
+      background-color: var(--panel-bg);
+      padding: 1rem 0;
+      position: fixed;
+      width: 100%;
+      top: 0;
+      z-index: 1000;
+      box-shadow: 0 2px 15px rgba(0,0,0,0.08);
+      transition: background-color .3s ease;
+    }
+    .navbar .container { display:flex; justify-content:space-between; align-items:center; }
+    .navbar .logo { display:flex; align-items:center; gap:0.5rem; font-size:1.8rem; font-weight:700; color:var(--primary-color); text-decoration:none; }
+    .nav-links a { color:var(--primary-color); text-decoration:none; margin-left:2.5rem; font-weight:500; position:relative; transition: color .3s; }
+    .nav-links a:hover { color:var(--accent-color); }
+    .nav-links a::after { content:''; position:absolute; width:0; height:2px; bottom:-6px; left:0; background-color:var(--accent-color); transition: width .3s ease-in-out; }
+    .nav-links a:hover::after { width:100%; }
+
+    .dark-toggle {
+      background: transparent;
+      border: 1px solid rgba(0,0,0,0.06);
+      padding: 8px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      font-weight: 600;
+      display: inline-flex;
+      gap: 8px;
+      align-items: center;
+    }
+    body.dark-mode .dark-toggle { border-color: rgba(255,255,255,0.08); color: #e6eef6; }
+
+    .hero {
+      position: relative;
+      overflow: hidden;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      color: var(--light-text);
+    }
+
+    .hero .bg-layer {
+      position: absolute;
+      inset: 0;
+      background-position: center;
+      background-size: cover;
+      background-repeat: no-repeat;
+      transition: opacity 1s ease;
+      opacity: 0;
+      z-index: 0;
+      will-change: opacity, transform, background-image;
+      transform-origin: center center;
+    }
+
+    @keyframes kb-zoom {
+      0% { transform: scale(1) translateZ(0); }
+      100% { transform: scale(1.06) translateZ(0); }
+    }
+
+    .hero .bg-layer.visible {
+      opacity: 1;
+      animation: kb-zoom 8s ease forwards;
+    }
+
+    .hero .hero-content {
+      position: relative;
+      z-index: 2;
+      max-width: 900px;
+      padding: 0 1rem;
+    }
+
+    .hero h1 {
+      font-size: 3.6rem;
+      margin: 0 0 1rem;
+      font-weight: 800;
+      color: white;
+      letter-spacing: -1px;
+    }
+    .hero p {
+      font-size: 1.05rem;
+      margin: 0 0 2rem;
+      color: rgba(255,255,255,0.92);
+    }
+    .hero-btn {
+      background: var(--accent-color);
+      color: var(--text-color);
+      padding: 0.95rem 2.6rem;
+      text-decoration: none;
+      font-size: 1.02rem;
+      font-weight: 700;
+      border-radius: 50px;
+      transition: transform 0.28s ease, box-shadow 0.28s ease;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.18);
+    }
+    .hero-btn:hover { transform: translateY(-6px); box-shadow: 0 18px 40px rgba(0,0,0,0.22); }
+
+    .section { padding: 6rem 0; background: var(--bg-color); }
+    .section-title { text-align: center; font-size: 2.2rem; font-weight: 700; margin-bottom: 2.2rem; color: var(--primary-color); }
+
+    #about { background-color: var(--secondary-color); }
+    .about-content { max-width: 800px; margin: 0 auto 2.5rem auto; text-align: center; line-height: 1.8; font-size: 1.05rem; }
+
+    .team-container { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 2rem; }
+    .team-card {
+      background: var(--panel-bg);
+      padding: 2rem;
+      border-radius: var(--border-radius);
+      box-shadow: 0 8px 30px rgba(0,0,0,0.06);
+      text-align: center;
+      border-top: 4px solid transparent;
+      transition: transform 0.3s ease, box-shadow 0.3s ease, border-top-color 0.3s ease;
+    }
+    .team-card:hover { transform: translateY(-8px); box-shadow: 0 12px 40px rgba(0,0,0,0.08); border-top-color: var(--accent-color); }
+    .team-card h3 { margin-top: 0; font-size: 1.2rem; color: var(--primary-color); }
+    .team-card p { font-weight: 500; color: var(--muted-text); }
+
+    #optimizer { background-color: var(--panel-bg); }
+
+    .dashboard-container {
+      display: flex;
+      background: var(--secondary-color);
+      border-radius: var(--border-radius);
+      box-shadow: 0 15px 40px rgba(0,0,0,0.08);
+      overflow: hidden;
+      min-height: 72vh;
+    }
+
+    .map-panel {
+      flex: 2;
+      padding: 0;
+      display: flex;
+      align-items: stretch;
+      justify-content: stretch;
+      background-color: var(--panel-bg);
+    }
+
+    .control-panel { flex: 1; padding: 1.5rem; background: var(--panel-bg); }
+
+    .control-panel h3 {
+      color: var(--primary-color);
+      font-size: 1.2rem;
+      margin-top: 0;
+      margin-bottom: 1rem;
+      padding-bottom: 0.5rem;
+      border-bottom: 3px solid var(--accent-color);
+      display: inline-block;
+    }
+    .form-group { margin-bottom: 1.2rem; }
+    .form-group label { display: block; margin-bottom: 0.5rem; font-weight: 500; }
+    input[type="file"], select, input[type="number"] {
+      width: 100%;
+      padding: 10px;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      box-sizing: border-box;
+      font-family: 'Poppins', sans-serif;
+      font-size: 0.95rem;
+      transition: border-color 0.3s ease, box-shadow 0.3s ease;
+    }
+    input[type="file"]:focus, select:focus, input[type="number"]:focus {
+      outline: none;
+      border-color: var(--primary-color);
+      box-shadow: 0 0 0 4px rgba(42, 111, 219, 0.08);
+    }
+
+    .submit-btn {
+      width: 100%;
+      padding: 0.9rem;
+      background: #28a745;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 0.3s ease, transform 0.2s ease, filter 0.3s ease;
+    }
+    .submit-btn:hover { background: #218838; transform: translateY(-3px); filter: brightness(1.02); }
+
+    .stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 12px; }
+    .stat-card { background: linear-gradient(180deg, rgba(255,255,255,0.03), rgba(0,0,0,0.02)); padding: 12px; border-radius: 10px; text-align: center; box-shadow: 0 6px 18px rgba(0,0,0,0.06); }
+    .stat-card h4 { margin: 0; font-size: 1rem; color: var(--primary-color); }
+    .stat-card p { margin: 6px 0 0; font-weight:700; }
+
+    #map {
+      width: 100%;
+      height: 100%;
+      border-radius: 12px;
+      box-shadow: none;
+      min-height: 72vh;
+    }
+
+    .loading-screen {
+      position: fixed;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 2000;
+      background: rgba(3,8,23,0.6);
+      color: white;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .loading-screen.active { display: flex; }
+    .spinner {
+      width: 72px;
+      height: 72px;
+      border: 8px solid rgba(255,255,255,0.12);
+      border-top-color: var(--accent-color);
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+    }
+    @keyframes spin { 100% { transform: rotate(360deg); } }
+
+    .footer {
+      background: linear-gradient(135deg, #0d47a1, #08306b);
+      color: white;
+      padding: 3rem 2rem 2rem;
+      margin-top: 2rem;
+    }
+    .footer-container {
+      max-width: 1200px;
+      margin: auto;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 2rem;
+    }
+    .footer-logo { font-size: 1.6rem; font-weight: 700; }
+    .footer-logo span { color: var(--accent-color); }
+    .footer-text { margin: 1rem 0 1.5rem; line-height: 1.6; color: #e6e6e6; }
+    .footer-socials a { display:inline-block; width:38px; height:38px; background:rgba(255,255,255,0.08); border-radius:8px; display:inline-flex; align-items:center; justify-content:center; margin-right:0.5rem; transition:0.25s; }
+    .footer-socials a:hover { background:var(--accent-color); transform: translateY(-4px); }
+    .footer-col h4 { margin-bottom: 1rem; font-size: 1.05rem; font-weight: 600; }
+    .footer-col ul { list-style:none; padding:0; }
+    .footer-col ul li { margin: 0.5rem 0; }
+    .footer-col ul li a { text-decoration:none; color:#cfd9ff; transition: color .2s; }
+    .footer-col ul li a:hover { color: var(--accent-color); }
+    .footer-bottom { text-align:center; margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid rgba(255,255,255,0.12); font-size: 0.9rem; color:#dce3ff; }
+
+    @media (max-width: 880px) {
+      .dashboard-container { flex-direction: column; }
+      .map-panel { order: 2; }
+      .control-panel { order: 1; }
+      .nav-links { display: none; }
+      .hero h1 { font-size: 2rem; }
+    }
+  </style>
+</head>
+
+<!-- Leaflet JS -->
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+<!-- leaflet-ant-path -->
+<script src="https://unpkg.com/leaflet-ant-path/dist/leaflet-ant-path.min.js"></script>
+
+<!-- AOS JS -->
+<script src="https://unpkg.com/aos@2.3.1/dist/aos.js"></script>
+
+<body>
+
+  <div id="loading" class="loading-screen" aria-hidden="true">
+    <div class="spinner" role="img" aria-label="Loading"></div>
+    <div>
+      <strong id="loader-text">Optimizing route — running heuristics...</strong>
+      <div style="margin-top:8px; color:rgba(255,255,255,0.85)">This is a demo: in production your server would return the optimized route.</div>
+    </div>
+  </div>
+
+  <nav class="navbar">
+    <div class="container">
+      <a href="#home" class="logo">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+          <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/>
+        </svg>
+        <span>OptiRoute</span>
+      </a>
+
+      <div style="display:flex; gap:12px; align-items:center;">
+        <div class="nav-links">
+          <a href="#home">Home</a>
+          <a href="#about">About</a>
+          <a href="#optimizer">Optimizer Tool</a>
+        </div>
+
+        <button id="darkToggle" class="dark-toggle" title="Toggle dark mode" aria-pressed="false">
+          🌙 <span style="font-size:0.9rem; opacity:0.9;">Dark</span>
+        </button>
+      </div>
+    </div>
+  </nav>
+
+  <section id="home" class="hero" data-aos="fade-up">
+    <div id="bg0" class="bg-layer visible"></div>
+    <div id="bg1" class="bg-layer"></div>
+
+    <div class="hero-content">
+      <h1>Smart Route & Scheduling Optimizer</h1>
+      <p><h3>Your intelligent solution for solving complex logistics challenges. We leverage advanced algorithms to save time, fuel, and resources.</h3></p>
+      <a href="#optimizer" class="hero-btn">Launch The Optimizer</a>
+    </div>
+  </section>
+
+  <section id="about" class="section" data-aos="fade-up">
+    <div class="container">
+      <h2 class="section-title">About The Project</h2>
+      <div class="about-content">
+        <p>
+          Logistics forms the backbone of modern commerce, but inefficiency costs time and money. Our project, the Smart Route & Scheduling Optimizer, tackles the well-known Traveling Salesperson (TSP) and Vehicle Routing (VRP) problems head-on. By implementing a suite of classic and advanced algorithms, we provide a powerful tool to compute highly optimized routes, making transportation systems more sustainable and cost-effective.
+        </p>
+      </div>
+
+      <h2 class="section-title" style="font-size: 1.8rem; margin-bottom:1.8rem; margin-top:1.8rem;">Meet The Team</h2>
+      <div class="team-container">
+        <div class="team-card" data-aos="fade-up" data-aos-delay="60"><h3>Kajal Bisht</h3><p>Team Lead</p></div>
+        <div class="team-card" data-aos="fade-up" data-aos-delay="120"><h3>Anchal Sharma</h3><p>Algorithm Developer</p></div>
+        <div class="team-card" data-aos="fade-up" data-aos-delay="180"><h3>Sandeep Bisht</h3><p>Backend Engineer</p></div>
+        <div class="team-card" data-aos="fade-up" data-aos-delay="240"><h3>Archit Sharma</h3><p>UI/UX Designer</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="optimizer" class="section">
+    <div class="container" data-aos="fade-up">
+      <h2 class="section-title">Optimizer Dashboard</h2>
+      <div class="dashboard-container">
+        <div class="map-panel">
+          <div id="map"></div>
+        </div>
+
+        <div class="control-panel">
+          <form id="optForm" action="/optimize" method="post" enctype="multipart/form-data">
+            <div class="form-group">
+              <h3>1. Upload Data</h3>
+              <label for="file">Upload a CSV file with location coordinates.</label>
+              <input type="file" name="file" id="file" accept=".csv">
+            </div>
+
+            <div class="form-group">
+              <h3>2. Configure</h3>
+              <label for="algorithm">Select Algorithm</label>
+              <select name="algorithm" id="algorithm">
+                <option value="greedy_tsp">Greedy Heuristic (TSP)</option>
+                <option value="branch_and_bound_tsp">Branch & Bound (TSP)</option>
+                <option value="dynamic_programming_tsp">Dijkstra's algorithm</option>
+                <option value="vrp_clustering">Clustering Heuristic (VRP)</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label for="vehicles">Number of Inputs :</label>
+              <input type="number" id="vehicles" name="vehicles" value="" min="1" placeholder="e.g., 3">
+            </div>
+
+            <button type="submit" class="submit-btn">Optimize Route Now</button>
+
+            <div style="margin-top:14px;">
+              <div class="stats">
+                <div class="stat-card">
+                  <h4>Total Distance</h4>
+                  <p id="stat-distance">— km</p>
+                </div>
+                <div class="stat-card">
+                  <h4>Stops</h4>
+                  <p id="stat-stops">—</p>
+                </div>
+                <div class="stat-card">
+                  <h4>Est. Time</h4>
+                  <p id="stat-time">—</p>
+                </div>
+                <div class="stat-card">
+                  <h4>Est. Fuel Saved</h4>
+                  <p id="stat-fuel">— L</p>
+                </div>
+              </div>
+            </div>
+
+          </form>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="footer" data-aos="fade-up">
+    <div class="footer-container">
+      <div class="footer-col">
+        <h3 class="footer-logo">OptiRoute<span>.</span></h3>
+        <p class="footer-text">Smart Route & Scheduling Optimizer — designed to make logistics intelligent, faster, and more cost-effective.</p>
+
+        <div class="footer-socials" aria-label="Social links">
+          <a href="https://www.facebook.com" target="_blank" rel="noopener" aria-label="Facebook">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="white" xmlns="http://www.w3.org/2000/svg"><path d="M22 12.07C22 6.48 17.52 2 11.93 2 6.35 2 1.88 6.48 1.88 12.07c0 4.84 3.43 8.86 8 9.8v-6.93H8.38V12.07h1.5V9.9c0-1.48.92-2.3 2.27-2.3.66 0 1.35.12 1.35.12v1.5h-.77c-.76 0-1 0-1 1v1.85h1.72l-.28 1.94h-1.44v6.93c4.57-.94 8-4.96 8-9.8z"/></svg>
+          </a>
+          <a href="https://www.linkedin.com/in/kajal-bisht-513437288/" target="_blank" rel="noopener" aria-label="LinkedIn">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="white" xmlns="http://www.w3.org/2000/svg"><path d="M20.45 20.45h-3.6v-5.4c0-1.29-.02-2.95-1.8-2.95-1.8 0-2.07 1.4-2.07 2.86v5.49h-3.6V9h3.46v1.56h.05c.48-.9 1.66-1.84 3.42-1.84 3.66 0 4.34 2.41 4.34 5.55v6.18zM5.34 7.43a2.09 2.09 0 110-4.18 2.09 2.09 0 010 4.18zM6.54 20.45H3.96V9h2.58v11.45z"/></svg>
+          </a>
+          <a href="https://x.com/sanuweb3defi?s=21" target="_blank" rel="noopener" aria-label="Twitter">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="white" xmlns="http://www.w3.org/2000/svg"><path d="M22.46 6c-.77.35-1.6.58-2.46.69a4.26 4.26 0 001.87-2.36 8.59 8.59 0 01-2.72 1.04 4.23 4.23 0 00-7.21 3.85A12 12 0 013 5.16a4.23 4.23 0 001.31 5.64 4.2 4.2 0 01-1.92-.53v.05a4.23 4.23 0 003.39 4.15 4.22 4.22 0 01-1.91.07 4.24 4.24 0 003.95 2.94A8.49 8.49 0 012 19.54 12 12 0 008.29 21c7.55 0 11.67-6.26 11.67-11.67 0-.18 0-.36-.01-.53A8.18 8.18 0 0022.46 6z"/></svg>
+          </a>
+        </div>
+      </div>
+
+      <div class="footer-col">
+        <h4>Quick Links</h4>
+        <ul>
+          <li><a href="#home">Home</a></li>
+          <li><a href="#about">About Project</a></li>
+          <li><a href="#optimizer">Optimizer Tool</a></li>
+        </ul>
+      </div>
+
+      <div class="footer-col">
+        <h4>Technologies Used</h4>
+        <ul>
+          <li>JavaScript / Leaflet.js</li>
+          <li>Python / Algorithms</li>
+          <li>VRP / TSP Solvers</li>
+          <li>Responsive UI</li>
+        </ul>
+      </div>
+
+      <div class="footer-col">
+        <h4>Contact</h4>
+        <p>Email: teamoptiroute@gmail.com</p>
+        <p>Location: India</p>
+      </div>
+    </div>
+
+    <div class="footer-bottom">
+      <p>© 2025 OptiRoute — Smart Route & Scheduling Optimizer | All Rights Reserved</p>
+    </div>
+  </footer>
+
+  <script>
+    if (window.AOS) AOS.init({ duration: 700, once: true });
+
+    var map = L.map('map').setView([28.6139, 77.2090], 11);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors'
+    }).addTo(map);
+
+    setTimeout(function(){ try { map.invalidateSize(); } catch(e){} }, 300);
+    window.addEventListener('resize', function() { try { map.invalidateSize(); } catch(e){} });
+
+    var locations = [
+      { name: "Depot", coords: [28.6139, 77.2090] },
+      { name: "Customer A", coords: [28.7041, 77.1025] },
+      { name: "Customer B", coords: [28.5355, 77.3910] },
+      { name: "Customer C", coords: [28.5956, 77.2300] }
+    ];
+    var markers = {};
+    locations.forEach(loc => {
+      var marker = L.marker(loc.coords).addTo(map)
+        .bindPopup(`<b>${loc.name}</b><br>
+                    Product: <span id="${loc.name.replace(/\s/g, '')}-status">Pending</span><br>
+                    <button onclick="deliverProduct('${loc.name}')">Deliver</button>`);
+      markers[loc.name] = marker;
+    });
+
+    var routeCoords = locations.map(l => l.coords);
+    var baseLine = L.polyline(routeCoords, { color: 'green', weight: 3, dashArray: '6,6' }).addTo(map);
+
+    function deliverProduct(locationName) {
+      const id = locationName.replace(/\s/g, '') + '-status';
+      const statusEl = document.getElementById(id);
+      if (statusEl) {
+        statusEl.textContent = "Delivered";
+        statusEl.style.color = "green";
+        alert(`✅ Product delivered to ${locationName}`);
+      }
+    }
+
+    function haversine(a, b) {
+      var toRad = function(x){ return x * Math.PI / 180; };
+      var R = 6371;
+      var dLat = toRad(b[0] - a[0]);
+      var dLon = toRad(b[1] - a[1]);
+      var sa = Math.sin(dLat/2) * Math.sin(dLat/2) +
+               Math.cos(toRad(a[0])) * Math.cos(toRad(b[0])) *
+               Math.sin(dLon/2) * Math.sin(dLon/2);
+      var c = 2 * Math.atan2(Math.sqrt(sa), Math.sqrt(1-sa));
+      return R * c;
+    }
+
+    var antPathLayer = null;
+    var truckMarker = null;
+    var animating = false;
+
+    function animateTruck(path, speedKmph = 40) {
+      if (truckMarker) { map.removeLayer(truckMarker); truckMarker = null; }
+      if (!path || path.length < 2) return;
+      animating = true;
+
+      var truckIcon = L.divIcon({
+        html: '🚚',
+        className: 'truck-icon',
+        iconSize: [28, 28],
+        iconAnchor: [14, 14]
+      });
+
+      truckMarker = L.marker(path[0], { icon: truckIcon }).addTo(map);
+
+      var segments = [];
+      for (var i = 0; i < path.length - 1; i++) {
+        var dist = haversine(path[i], path[i+1]);
+        var duration = (dist / speedKmph) * 3600 * 1000;
+        segments.push({ from: path[i], to: path[i+1], dist: dist, duration: Math.max(duration, 300) });
+      }
+
+      var iSeg = 0;
+      function animateSegment() {
+        if (iSeg >= segments.length) { animating = false; return; }
+        var seg = segments[iSeg];
+        var steps = Math.max(Math.floor(seg.duration / 50), 10);
+        var step = 0;
+        var latDiff = (seg.to[0] - seg.from[0]) / steps;
+        var lonDiff = (seg.to[1] - seg.from[1]) / steps;
+        var currentLat = seg.from[0];
+        var currentLon = seg.from[1];
+
+        var timer = setInterval(function() {
+          step++;
+          currentLat += latDiff;
+          currentLon += lonDiff;
+          truckMarker.setLatLng([currentLat, currentLon]);
+          if (step >= steps) {
+            clearInterval(timer);
+            iSeg++;
+            setTimeout(animateSegment, 60);
+          }
+        }, 50);
+      }
+      animateSegment();
+    }
+
+    function clearAnimationLayers() {
+      if (antPathLayer) { try { map.removeLayer(antPathLayer); } catch(e){} antPathLayer = null; }
+      if (truckMarker) { try { map.removeLayer(truckMarker); } catch(e){} truckMarker = null; }
+      animating = false;
+    }
+
+    function computeRouteStats(path) {
+      var total = 0;
+      for (var i = 0; i < path.length - 1; i++) total += haversine(path[i], path[i+1]);
+      var stops = path.length;
+      var timeHrs = total / 40;
+      var fuel = Math.max((total * 0.08).toFixed(2), 0);
+      return { distance: total.toFixed(2), stops: stops, timeHrs: timeHrs, fuel: fuel };
+    }
+
+    function updateStatsUI(stats) {
+      document.getElementById('stat-distance').textContent = stats.distance + ' km';
+      document.getElementById('stat-stops').textContent = stats.stops;
+      var hours = Math.floor(stats.timeHrs);
+      var mins = Math.round((stats.timeHrs - hours) * 60);
+      document.getElementById('stat-time').textContent = (hours ? hours + 'h ' : '') + mins + 'm';
+      document.getElementById('stat-fuel').textContent = stats.fuel + ' L';
+    }
+
+    var optForm = document.getElementById('optForm');
+    optForm.addEventListener('submit', function(e) {
+      e.preventDefault();
+      document.getElementById('loading').classList.add('active');
+      document.getElementById('loader-text').textContent = 'Optimizing route — running heuristics...';
+
+      setTimeout(function() {
+        clearAnimationLayers();
+        antPathLayer = L.polyline.antPath(routeCoords, {
+          "paused": false, "reverse": false, "delay": 400, "dashArray": [10,20], "weight": 5, "color": "#00c9a7", "pulseColor": "#ffffff"
+        }).addTo(map);
+
+        var stats = computeRouteStats(routeCoords);
+        updateStatsUI(stats);
+
+        var bounds = L.latLngBounds(routeCoords);
+        map.fitBounds(bounds.pad(0.2));
+        setTimeout(function(){ try { map.invalidateSize(); } catch(e){} }, 300);
+
+        animateTruck(routeCoords, 35);
+
+        setTimeout(function() {
+          document.getElementById('loading').classList.remove('active');
+        }, 2200);
+      }, 1200);
+    });
+
+    var darkToggle = document.getElementById('darkToggle');
+    darkToggle.addEventListener('click', function() {
+      document.body.classList.toggle('dark-mode');
+      var pressed = document.body.classList.contains('dark-mode');
+      darkToggle.setAttribute('aria-pressed', pressed ? 'true' : 'false');
+      darkToggle.innerHTML = pressed ? '☀️ <span style="font-size:0.9rem; opacity:0.9;">Light</span>' : '🌙 <span style="font-size:0.9rem; opacity:0.9;">Dark</span>';
+      setTimeout(function(){ try { map.invalidateSize(); } catch(e){} }, 220);
+    });
+
+    map.on('click', function() { map.closePopup(); });
+
+    /* ROTATING HERO BACKGROUNDS - improved robust logic */
+
+    const heroImages = [
+      // aerial roads / evening city - urban routing feel
+      'https://images.unsplash.com/photo-1509395176047-4a66953fd231?auto=format&fit=crop&w=2000&q=80',
+      // delivery van on the move
+    //   'https://images.unsplash.com/photo-1542223616-3f6e2f4a9a51?auto=format&fit=crop&w=2000&q=80',
+      // warehouse packages / logistics
+      'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=2000&q=80',
+      // map / data visualization close-up (satellite / map texture)
+      'https://images.unsplash.com/photo-1483729558449-99ef09a8c325?auto=format&fit=crop&w=2000&q=80'
+    ];
+
+    const heroGradient = 'linear-gradient(rgba(13,71,161,0.65), rgba(0,0,0,0.6))';
+    const bg0 = document.getElementById('bg0');
+    const bg1 = document.getElementById('bg1');
+
+    // preload images
+    (function preload(list){
+      list.forEach(src => { const i = new Image(); i.src = src; });
+    })(heroImages);
+
+    if (!heroImages || heroImages.length === 0) {
+      bg0.style.background = heroGradient;
+      bg0.classList.add('visible');
+      bg1.classList.remove('visible');
+    } else if (heroImages.length === 1) {
+      bg0.style.backgroundImage = `${heroGradient}, url('${heroImages[0]}')`;
+      bg0.classList.add('visible');
+      bg1.classList.remove('visible');
+    } else {
+      // robust rotation using current/next indices and explicit layer swap
+      let current = 0;
+      let next = 1;
+
+      // set initial backgrounds
+      bg0.style.backgroundImage = `${heroGradient}, url('${heroImages[current]}')`;
+      bg1.style.backgroundImage = `${heroGradient}, url('${heroImages[next]}')`;
+      bg0.classList.add('visible'); // bg0 visible initially
+
+      // which DOM nodes are currently visible/hidden
+      let visibleLayer = bg0;
+      let hiddenLayer = bg1;
+
+      function rotateOnce() {
+        // compute next index after 'next'
+        const upcoming = (next + 1) % heroImages.length;
+
+        // set hidden layer to the 'next' image (already set on init, but update on subsequent calls)
+        hiddenLayer.style.backgroundImage = `${heroGradient}, url('${heroImages[next]}')`;
+
+        // crossfade
+        hiddenLayer.classList.add('visible');
+        visibleLayer.classList.remove('visible');
+
+        // swap references
+        const tmp = visibleLayer;
+        visibleLayer = hiddenLayer;
+        hiddenLayer = tmp;
+
+        // advance indices for next rotation
+        current = next;
+        next = upcoming;
+      }
+
+      const HERO_INTERVAL_MS = 2500;
+      const heroTimer = setInterval(rotateOnce, HERO_INTERVAL_MS);
+
+      // cleanup on pagehide
+      window.addEventListener('pagehide', function() { clearInterval(heroTimer); });
+    }
+  </script>
+</body>
+</html>

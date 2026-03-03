@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VRP Route Optimizer</title> <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom styles for mobile and ensuring the map fills the remaining height */
+        #map { height: calc(100vh - 200px); }
+        @media (min-width: 768px) {
+            /* Map now takes up the remaining height/width */
+            #map { height: 100vh; }
+        }
+        
+        /* Loading overlay styles */
+        #loading {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.7);
+            color: white;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 10000;
+            transition: opacity 0.3s ease;
+            opacity: 0;
+            pointer-events: none;
+        }
+        #loading.active {
+            display: flex;
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        /* Spinner animation */
+        .spinner {
+            border: 4px solid rgba(255, 255, 255, 0.3);
+            border-top: 4px solid #00c9a7;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        /* Styling for the truck icon used for animation */
+        #truck-marker {
+            width: 30px;
+            height: 30px;
+            font-size: 24px;
+            text-align: center;
+            line-height: 30px;
+            color: #0070f3;
+            text-shadow: 0 0 5px rgba(0, 0, 0, 0.5);
+            transition: transform 0.5s linear;
+        }
+    </style>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha2d-DMYkXb4K7f7T2b5n3oT+Q4Fz3v3J+8v5V5v5F2F2D2E=" crossorigin=""/>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha2d-DMYkXb4K7f7T2b5n3oT+Q4Fz3v3J+8v5V5v5F2F2D2E=" crossorigin=""></script>
+    <script src="https://unpkg.com/leaflet-ant-path@1.3.0/dist/leaflet-ant-path.js"></script>
+</head>
+<body class="bg-gray-50 font-sans antialiased">
+
+    <div id="loading" class="transition-opacity duration-300">
+        <div class="spinner mb-4"></div>
+        <div id="loader-text" class="text-lg font-medium">Connecting to VRP server...</div>
+    </div>
+
+    <div class="md:flex h-screen overflow-hidden">
+        
+        <div class="p-4 md:w-[60%] w-full bg-white shadow-xl flex-shrink-0 overflow-y-auto">
+            <h1 class="text-3xl font-extrabold text-blue-600 mb-6">VRP Route Optimizer</h1>
+            
+            <div id="instruction-box" class="mb-4 p-4 bg-blue-50 border border-blue-200 rounded-lg">
+                <p class="text-sm text-blue-800 font-semibold mb-2">Instructions</p>
+                <p class="text-xs text-gray-700">
+                    Upload a CSV file with columns for location name (e.g., 'city'), 'latitude', and 'longitude'.
+                    The first row in the CSV will be treated as the **Depot** (start/end point) for all vehicles.
+                </p>
+            </div>
+
+            <div id="message-box" class="mb-6 p-3 rounded-lg text-sm font-semibold hidden" role="alert">
+                </div>
+
+            <form id="uploadForm" onsubmit="return false;" class="space-y-4">
+                <label class="block">
+                    <span class="text-sm font-medium text-gray-700">1. Upload Location Data (CSV)</span>
+                    <input type="file" id="file" name="file" accept=".csv" required 
+                           class="mt-1 block w-full text-sm text-gray-500
+                                  file:mr-4 file:py-2 file:px-4
+                                  file:rounded-full file:border-0
+                                  file:text-sm file:font-semibold
+                                  file:bg-blue-50 file:text-blue-700
+                                  hover:file:bg-blue-100" />
+                </label>
+
+                <label class="block">
+                    <span class="text-sm font-medium text-gray-700">2. Number of Vehicles</span>
+                    <input type="number" id="num_vehicles" name="vehicles" value="1" min="1" required
+                           class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2 bg-gray-50">
+                </label>
+                
+                <button type="submit" id="optimizeBtn"
+                        class="w-full py-3 bg-blue-600 text-white font-bold rounded-xl shadow-lg 
+                               hover:bg-blue-700 transition duration-150 ease-in-out">
+                    Run VRP Optimization
+                </button>
+            </form>
+            
+            <div class="mt-8 pt-6 border-t border-gray-200 space-y-4">
+                <h2 class="text-xl font-bold text-gray-800">Route Statistics</h2>
+                
+                <div id="stats-container" class="space-y-2">
+                    <div class="flex justify-between items-center p-2 bg-gray-100 rounded-lg">
+                        <span class="text-sm font-medium text-gray-600">Total Stops (Excl. Depot):</span>
+                        <span id="stat-stops" class="text-lg font-bold text-gray-800">0</span>
+                    </div>
+                    <div class="flex justify-between items-center p-2 bg-green-100 border border-green-300 rounded-lg">
+                        <span class="text-sm font-medium text-gray-800">Total Optimized Distance:</span>
+                        <span id="stat-optimized-distance" class="text-lg font-bold text-green-700">0.00 km</span>
+                    </div>
+                    </div>
+
+                <button id="clearBtn" onclick="clearMapLayers()"
+                        class="w-full py-2 bg-red-500 text-white text-sm rounded-xl hover:bg-red-600 transition">
+                    Clear Routes
+                </button>
+            </div>
+        </div>
+
+        <div id="map" class="flex-grow w-full md:h-screen h-auto"></div>
+        
+    </div>
+
+    <script>
+        // --- Global Variables ---
+        var map;
+        var antPathLayers = []; // MODIFIED: Store multiple route layers
+        var truckMarker = null;
+        var markers = {};
+        // Colors for different vehicle routes
+        const ROUTE_COLORS = ['#0070f3', '#00c9a7', '#f3a000', '#f30070', '#8a2be2'];
+
+        // Define marker icons
+        const greenIcon = L.icon({ 
+            iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-green.png', 
+            shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png',
+            iconSize: [25, 41], iconAnchor: [12, 41], popupAnchor: [1, -34], shadowSize: [41, 41]
+        });
+        const blueIcon = L.icon({ 
+            iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-blue.png', 
+            shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png',
+            iconSize: [25, 41], iconAnchor: [12, 41], popupAnchor: [1, -34], shadowSize: [41, 41]
+        });
+        
+        // --- Map Initialization ---
+        function initMap() {
+            map = L.map('map').setView([20.5937, 78.9629], 5); // Default view (India center)
+
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                maxZoom: 19,
+                attribution: '© OpenStreetMap contributors'
+            }).addTo(map);
+
+            // Create the custom truck marker icon
+            const truckIconHtml = '<div id="truck-marker" class="text-2xl" title="Delivery Vehicle">🚚</div>';
+            truckMarker = L.marker([0, 0], {
+                icon: L.divIcon({
+                    className: 'custom-truck-icon',
+                    html: truckIconHtml,
+                    iconAnchor: [15, 15] // Center the icon
+                })
+            }).addTo(map);
+            truckMarker.setOpacity(0); // Initially hide the truck
+            
+            setTimeout(function(){ try { map.invalidateSize(); } catch(e){} }, 500);
+        }
+
+        // --- Helper Functions ---
+        
+        function showMessage(type, message) {
+            const msgBox = document.getElementById('message-box');
+            msgBox.textContent = message;
+            msgBox.classList.remove('hidden', 'bg-red-100', 'text-red-800', 'bg-green-100', 'text-green-800', 'bg-gray-100', 'text-gray-700', 'border');
+            
+            if (type === 'error') {
+                msgBox.classList.add('bg-red-100', 'text-red-800', 'border', 'border-red-300');
+            } else if (type === 'success') {
+                msgBox.classList.add('bg-green-100', 'text-green-800', 'border', 'border-green-300');
+            } else {
+                 msgBox.classList.add('bg-gray-100', 'text-gray-700', 'border', 'border-gray-300');
+            }
+            msgBox.classList.remove('hidden');
+        }
+
+        function hideMessage() {
+            document.getElementById('message-box').classList.add('hidden');
+        }
+
+        // MODIFIED: Clear all layers
+        function clearMapLayers() {
+            // Clear all route paths
+            antPathLayers.forEach(layer => map.removeLayer(layer));
+            antPathLayers = [];
+            
+            // Clear all city markers
+            Object.values(markers).forEach(m => map.removeLayer(m));
+            markers = {};
+
+            truckMarker.setOpacity(0);
+            
+            // Reset distances in UI
+            document.getElementById('stat-stops').textContent = '0';
+            document.getElementById('stat-optimized-distance').textContent = '0.00 km';
+            hideMessage();
+        }
+        
+        // Animate truck (same as before, will animate on first route)
+        function animateTruck(pathCoords, speed) {
+            if (pathCoords.length < 2) return;
+            truckMarker.setOpacity(1);
+            let segmentIndex = 0;
+            let step = 0;
+            const stepsPerSegment = 100;
+            const interval = 1000 / speed; 
+
+            function moveTruck() {
+                if (segmentIndex >= pathCoords.length - 1) {
+                    truckMarker.setLatLng(pathCoords[pathCoords.length - 1]);
+                    truckMarker.setOpacity(0.8);
+                    return;
+                }
+                const start = pathCoords[segmentIndex];
+                const end = pathCoords[segmentIndex + 1];
+                const fraction = step / stepsPerSegment;
+                const lat = start[0] + (end[0] - start[0]) * fraction;
+                const lng = start[1] + (end[1] - start[1]) * fraction;
+                truckMarker.setLatLng([lat, lng]);
+                step++;
+                if (step > stepsPerSegment) {
+                    segmentIndex++;
+                    step = 0;
+                }
+                const currentIcon = document.getElementById('truck-marker');
+                if (currentIcon) {
+                    const angle = Math.atan2(end[1] - start[1], end[0] - start[0]) * 180 / Math.PI;
+                    currentIcon.style.transform = `rotate(${angle + 90}deg)`; 
+                }
+                setTimeout(moveTruck, interval);
+            }
+            moveTruck();
+        }
+
+
+        // --- MODIFIED: Single Step Optimization ---
+        document.getElementById('uploadForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            hideMessage();
+            clearMapLayers();
+            document.getElementById('loading').classList.add('active');
+            document.getElementById('loader-text').textContent = 'Uploading data and optimizing routes...';
+
+            const fileInput = document.getElementById('file');
+            if (fileInput.files.length === 0) {
+                document.getElementById('loading').classList.remove('active');
+                showMessage('error', "Please upload a CSV file with location data.");
+                return;
+            }
+
+            const vehicles = document.getElementById('num_vehicles').value || 1;
+            
+            const formData = new FormData();
+            formData.append('file', fileInput.files[0]);
+            formData.append('vehicles', vehicles); // Send vehicle count
+            
+            // This is the single endpoint from vrp.py
+            const flaskApiUrl = '/optimize'; // Use relative path
+
+            try {
+                const response = await fetch(flaskApiUrl, {
+                    method: 'POST',
+                    body: formData,
+                });
+
+                const result = await response.json();
+                
+                // MODIFIED: Handle VRP response structure
+                if (response.ok && result.routes) {
+                    const allRoutes = result.routes;
+                    const stats = result.stats;
+                    
+                    if (allRoutes.length === 0) {
+                         showMessage('error', `Optimization complete, but no valid routes were found.`);
+                         return;
+                    }
+
+                    const allBounds = L.latLngBounds();
+
+                    // Loop through each vehicle's route
+                    allRoutes.forEach((route, index) => {
+                        const pathCoords = route.route_coords;
+                        const routeNames = route.route_names;
+                        const color = ROUTE_COLORS[index % ROUTE_COLORS.length];
+
+                        // 1. Draw the animated path
+                        const antPath = L.polyline.antPath(pathCoords, {
+                            "paused": false, "reverse": false, "delay": 400, "dashArray": [10,20], 
+                            "weight": 5, "color": color, "pulseColor": "#ffffff", "opacity": 0.8
+                        }).addTo(map);
+                        antPathLayers.push(antPath); // Store for clearing
+
+                        // 2. Add markers for this route
+                        for (let i = 0; i < routeNames.length; i++) {
+                            // Only add marker if it doesn't exist, or if it's the depot
+                            const markerKey = (i === 0 || i === routeNames.length - 1) ? 'Depot' : routeNames[i];
+                            
+                            if (!markers[markerKey]) {
+                                const isDepot = (i === 0 || i === routeNames.length - 1);
+                                const markerIcon = isDepot ? greenIcon : blueIcon;
+                                const marker = L.marker(pathCoords[i], { icon: markerIcon }).addTo(map);
+                                
+                                const tooltipText = isDepot 
+                                    ? `${routeNames[i]} (Depot)` 
+                                    : `${routeNames[i]} (Stop)`;
+                                    
+                                marker.bindTooltip(tooltipText, {
+                                    permanent: true, direction: 'right', offset: [10, 0]
+                                });
+                                markers[markerKey] = marker;
+                            }
+                        }
+                        
+                        // 3. Extend map bounds
+                        allBounds.extend(pathCoords);
+                    });
+
+                    // 4. Update Stats
+                    document.getElementById('stat-stops').textContent = stats.total_stops;
+                    document.getElementById('stat-optimized-distance').textContent = `${stats.total_distance_km} km`;
+
+                    showMessage('success', `Optimization Complete! Found ${allRoutes.length} route(s).`);
+                    
+                    // 5. Adjust Map View and Animate First Truck
+                    map.fitBounds(allBounds.pad(0.2));
+                    setTimeout(function(){ try { map.invalidateSize(); } catch(e){} }, 300);
+
+                    if (allRoutes.length > 0) {
+                        animateTruck(allRoutes[0].route_coords, 60); // Animate first truck
+                    }
+
+                } else {
+                    const errorMsg = result.error || 'Unknown server error.';
+                    showMessage('error', `Optimization Error: ${errorMsg}.`);
+                }
+
+            } catch (error) {
+                showMessage('error', `Connection Failed: Could not connect to the Python server. Ensure 'vrp.py' is running.`);
+                console.error('Fetch error:', error);
+            } finally {
+                setTimeout(function() {
+                    document.getElementById('loading').classList.remove('active');
+                }, 500);
+            }
+        });
+        
+        // REMOVED: calculateBtn and selectAllBtn listeners
+
+        // Initialize the map when the page loads
+        window.onload = initMap;
+    </script>
+</body>
+</html>

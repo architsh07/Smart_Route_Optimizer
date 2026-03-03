@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Route Finder</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <h1>🚗 Smart Route Finder</h1>
+        <p>Find the shortest route between two locations using Dijkstra’s Algorithm.</p>
+
+        <form action="/route" method="POST" class="form-box">
+            <label for="start">Start Location:</label>
+            <input type="text" id="start" name="start" placeholder="e.g. A" required>
+
+            <label for="end">End Location:</label>
+            <input type="text" id="end" name="end" placeholder="e.g. D" required>
+
+            <button type="submit">Find Route</button>
+        </form>
+
+        <a href="/schedule" class="link">🕒 View Delivery Schedule</a>
+    </div>
+</body>
+</html>
